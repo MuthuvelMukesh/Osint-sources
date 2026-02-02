@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OSINT Sources - Intelligence Gathering Toolkit</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🔍 OSINT Sources</h1>
+            <p>Open Source Intelligence Gathering Toolkit</p>
+        </header>
+
+        <div class="tabs">
+            <button class="tab-button active" onclick="openTab('email')">Email OSINT</button>
+            <button class="tab-button" onclick="openTab('domain')">Domain OSINT</button>
+            <button class="tab-button" onclick="openTab('username')">Username Search</button>
+            <button class="tab-button" onclick="openTab('ip')">IP Intelligence</button>
+            <button class="tab-button" onclick="openTab('social')">Social Media</button>
+        </div>
+
+        <!-- Email OSINT Tab -->
+        <div id="email" class="tab-content active">
+            <h2>Email OSINT</h2>
+            <p>Validate emails, check domains, and search for data breaches</p>
+            <form onsubmit="scanEmail(event)">
+                <input type="email" id="email-input" placeholder="Enter email address" required>
+                <button type="submit">Scan Email</button>
+            </form>
+            <div id="email-results" class="results"></div>
+        </div>
+
+        <!-- Domain OSINT Tab -->
+        <div id="domain" class="tab-content">
+            <h2>Domain OSINT</h2>
+            <p>WHOIS lookup, DNS records, and subdomain enumeration</p>
+            <form onsubmit="scanDomain(event)">
+                <input type="text" id="domain-input" placeholder="Enter domain (e.g., example.com)" required>
+                <button type="submit">Scan Domain</button>
+            </form>
+            <div id="domain-results" class="results"></div>
+        </div>
+
+        <!-- Username Search Tab -->
+        <div id="username" class="tab-content">
+            <h2>Username Search</h2>
+            <p>Search for a username across 15+ platforms</p>
+            <form onsubmit="searchUsername(event)">
+                <input type="text" id="username-input" placeholder="Enter username" required>
+                <button type="submit">Search Username</button>
+            </form>
+            <div id="username-results" class="results"></div>
+        </div>
+
+        <!-- IP Intelligence Tab -->
+        <div id="ip" class="tab-content">
+            <h2>IP Intelligence</h2>
+            <p>Geolocation, reverse DNS, and network information</p>
+            <form onsubmit="scanIP(event)">
+                <input type="text" id="ip-input" placeholder="Enter IP address" required>
+                <button type="submit">Scan IP</button>
+            </form>
+            <div id="ip-results" class="results"></div>
+        </div>
+
+        <!-- Social Media Tab -->
+        <div id="social" class="tab-content">
+            <h2>Social Media OSINT</h2>
+            <p>Find social media profiles across major platforms</p>
+            <form onsubmit="scanSocial(event)">
+                <input type="text" id="social-input" placeholder="Enter username" required>
+                <button type="submit">Search Profiles</button>
+            </form>
+            <div id="social-results" class="results"></div>
+        </div>
+
+        <footer>
+            <p>⚠️ <strong>Legal Disclaimer:</strong> This toolkit is for educational and legal security research purposes only. Always obtain proper authorization and comply with local laws.</p>
+            <p>© 2026 OSINT Sources | <a href="https://github.com" target="_blank">GitHub</a> | <a href="/docs" target="_blank">API Docs</a></p>
+        </footer>
+    </div>
+
+    <div id="loading" class="loading">
+        <div class="spinner"></div>
+        <p>Gathering intelligence...</p>
+    </div>
+
+    <script src="/static/script.js"></script>
+</body>
+</html>
