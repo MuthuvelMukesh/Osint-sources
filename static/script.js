@@ -1,333 +1,429 @@
-const API_BASE = window.location.origin;
+const API = `${window.location.origin}/api/v1`;
 
-// Tab navigation
-function openTab(tabName) {
-    const tabs = document.querySelectorAll('.tab-content');
-    const buttons = document.querySelectorAll('.tab-button');
-    
-    tabs.forEach(tab => tab.classList.remove('active'));
-    buttons.forEach(btn => btn.classList.remove('active'));
-    
-    document.getElementById(tabName).classList.add('active');
-    event.target.classList.add('active');
+const state = {
+    events: [],
+    sources: [],
+    map: null,
+    markers: [],
+    graph: null,
+};
+
+const commands = [
+    ["Search entity", "dashboard"],
+    ["New investigation", "investigate"],
+    ["Search domain", "investigate"],
+    ["Search IP", "investigate"],
+    ["Search username", "investigate"],
+    ["Search email", "investigate"],
+    ["Open graph", "graph"],
+    ["Open map", "dashboard"],
+    ["Generate report", "reports"],
+    ["Source manager", "sources"],
+    ["Settings", "sources"],
+];
+
+function $(selector) {
+    return document.querySelector(selector);
 }
 
-// Show/hide loading
-function showLoading() {
-    document.getElementById('loading').classList.add('active');
+function $all(selector) {
+    return Array.from(document.querySelectorAll(selector));
 }
 
-function hideLoading() {
-    document.getElementById('loading').classList.remove('active');
-}
-
-// Email OSINT
-async function scanEmail(event) {
-    event.preventDefault();
-    const email = document.getElementById('email-input').value;
-    const resultsDiv = document.getElementById('email-results');
-    
-    showLoading();
-    resultsDiv.innerHTML = '';
-    
-    try {
-        const response = await fetch(`${API_BASE}/api/email`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email })
-        });
-        
-        const data = await response.json();
-        hideLoading();
-        
-        resultsDiv.innerHTML = `
-            <div class="result-card">
-                <h3>Email Analysis <span class="status ${data.valid_format ? 'success' : 'danger'}">${data.valid_format ? 'Valid' : 'Invalid'}</span></h3>
-                <div class="result-item">
-                    <div class="label">Email:</div>
-                    <div class="value">${data.email}</div>
-                </div>
-                <div class="result-item">
-                    <div class="label">Format Valid:</div>
-                    <div class="value">${data.valid_format ? '✅ Yes' : '❌ No'}</div>
-                </div>
-                <div class="result-item">
-                    <div class="label">Domain Exists:</div>
-                    <div class="value">${data.domain_exists ? '✅ Yes' : '❌ No'}</div>
-                </div>
-                ${data.mx_records.length > 0 ? `
-                <div class="result-item">
-                    <div class="label">MX Records:</div>
-                    <div class="value">${data.mx_records.join(', ')}</div>
-                </div>` : ''}
-                <div class="result-item">
-                    <div class="label">Disposable:</div>
-                    <div class="value">${data.disposable ? '⚠️ Yes' : '✅ No'}</div>
-                </div>
-                ${data.breaches.length > 0 ? `
-                <div class="result-item">
-                    <div class="label">Data Breaches:</div>
-                    <div class="value" style="color: var(--danger)">⚠️ Found in ${data.breaches.length} breaches: ${data.breaches.slice(0, 5).join(', ')}</div>
-                </div>` : ''}
-                ${data.social_profiles.length > 0 ? `
-                <div class="result-item">
-                    <div class="label">Social Profiles:</div>
-                    <div class="value">${data.social_profiles.map(p => `<a href="${p.url}" target="_blank">${p.name}</a>`).join(', ')}</div>
-                </div>` : ''}
-            </div>
-        `;
-    } catch (error) {
-        hideLoading();
-        resultsDiv.innerHTML = `<div class="error">Error: ${error.message}</div>`;
+async function api(path, options = {}) {
+    const response = await fetch(`${API}${path}`, {
+        headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+        ...options,
+    });
+    const data = await response.json();
+    if (!response.ok) {
+        throw new Error(data.detail || "Request failed");
     }
+    return data;
 }
 
-// Domain OSINT
-async function scanDomain(event) {
-    event.preventDefault();
-    const domain = document.getElementById('domain-input').value;
-    const resultsDiv = document.getElementById('domain-results');
-    
-    showLoading();
-    resultsDiv.innerHTML = '';
-    
-    try {
-        const response = await fetch(`${API_BASE}/api/domain`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ domain })
+function showToast(message) {
+    const toast = $("#toast");
+    toast.textContent = message;
+    toast.classList.add("active");
+    window.setTimeout(() => toast.classList.remove("active"), 2600);
+}
+
+function showView(name) {
+    $all(".view").forEach((view) => view.classList.remove("active"));
+    $all(".nav-item").forEach((item) => item.classList.toggle("active", item.dataset.view === name));
+    $(`#view-${name}`).classList.add("active");
+    if (name === "graph") loadGraph();
+    if (name === "entities") loadEntities();
+    if (name === "events") loadEvents();
+    if (name === "sources") renderSources();
+    if (name === "reports") loadCases();
+}
+
+function classify(value) {
+    const query = value.trim();
+    if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(query)) return "email";
+    if (/^https?:\/\//i.test(query)) return "domain";
+    if (/^(\d{1,3}\.){3}\d{1,3}$/.test(query) || /^[a-f0-9:]+:[a-f0-9:]+/i.test(query)) return "ip";
+    if (/^[a-f0-9]{32}$|^[a-f0-9]{40}$|^[a-f0-9]{64}$/i.test(query)) return "threat";
+    if (/^\+?[0-9][0-9\s().-]{6,}$/.test(query)) return "phone";
+    if (/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(query)) return "domain";
+    return "username";
+}
+
+function pretty(data) {
+    return JSON.stringify(data, null, 2);
+}
+
+async function runScan(type, value, active = false) {
+    const payloads = {
+        email: { email: value },
+        domain: { domain: value, active },
+        ip: { ip: value, skip_portscan: !active },
+        username: { username: value },
+        social: { username: value },
+        phone: { username: value },
+        threat: { value },
+    };
+    const result = await api(`/${type}`, {
+        method: "POST",
+        body: JSON.stringify(payloads[type]),
+    });
+    $("#results-output").textContent = pretty(result);
+    showView("investigate");
+    await refreshMetrics();
+    return result;
+}
+
+function initNavigation() {
+    $all(".nav-item").forEach((item) => {
+        item.addEventListener("click", () => showView(item.dataset.view));
+    });
+    $("#sidebar-toggle").addEventListener("click", () => $("#sidebar").classList.toggle("open"));
+    $("#clear-results").addEventListener("click", () => {
+        $("#results-output").textContent = "No investigation results yet.";
+    });
+}
+
+function initForms() {
+    $all("[data-scan]").forEach((form) => {
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const data = new FormData(form);
+            const type = form.dataset.scan;
+            try {
+                $("#results-output").textContent = "Running...";
+                await runScan(type, data.get("value"), data.get("active") === "on");
+                showToast(`${type} scan completed`);
+            } catch (error) {
+                $("#results-output").textContent = error.message;
+                showToast(error.message);
+            }
         });
-        
-        const data = await response.json();
-        hideLoading();
-        
-        let html = `<div class="result-card"><h3>Domain Information</h3>`;
-        
-        if (data.whois && data.whois.registrar !== 'N/A') {
-            html += `
-                <div class="result-item">
-                    <div class="label">Registrar:</div>
-                    <div class="value">${data.whois.registrar}</div>
-                </div>
-                <div class="result-item">
-                    <div class="label">Created:</div>
-                    <div class="value">${data.whois.creation_date}</div>
-                </div>
-                <div class="result-item">
-                    <div class="label">Expires:</div>
-                    <div class="value">${data.whois.expiration_date}</div>
-                </div>
-            `;
+    });
+
+    $("#global-search").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const query = $("#search-input").value.trim();
+        if (!query) return;
+        try {
+            await runScan(classify(query), query, false);
+        } catch (error) {
+            showToast(error.message);
         }
-        
-        if (data.dns_records) {
-            for (const [type, records] of Object.entries(data.dns_records)) {
-                if (records.length > 0 && !records[0].startsWith('Error')) {
-                    html += `
-                        <div class="result-item">
-                            <div class="label">${type} Records:</div>
-                            <div class="value">${records.slice(0, 3).join(', ')}</div>
-                        </div>
-                    `;
+    });
+
+    $("#case-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        try {
+            const result = await api("/investigations", {
+                method: "POST",
+                body: JSON.stringify({ title: data.get("title"), target: data.get("target") || null }),
+            });
+            $("#results-output").textContent = pretty(result);
+            await loadCases();
+            showToast("Case created");
+        } catch (error) {
+            showToast(error.message);
+        }
+    });
+
+    $("#report-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        try {
+            const result = await api("/reports", {
+                method: "POST",
+                body: JSON.stringify({ format: data.get("format") }),
+            });
+            $("#report-output").textContent = result.data.content;
+            showToast("Brief generated");
+        } catch (error) {
+            showToast(error.message);
+        }
+    });
+}
+
+function initPalette() {
+    const dialog = $("#command-palette");
+    const input = $("#palette-input");
+    const list = $("#palette-list");
+
+    function render(filter = "") {
+        list.replaceChildren();
+        commands
+            .filter(([label]) => label.toLowerCase().includes(filter.toLowerCase()))
+            .forEach(([label, view]) => {
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "palette-command";
+                button.textContent = label;
+                button.addEventListener("click", () => {
+                    dialog.close();
+                    showView(view);
+                    if (label.startsWith("Search")) $("#search-input").focus();
+                });
+                list.appendChild(button);
+            });
+    }
+
+    $("#palette-open").addEventListener("click", () => {
+        render();
+        dialog.showModal();
+        input.focus();
+    });
+    document.addEventListener("keydown", (event) => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+            event.preventDefault();
+            render();
+            dialog.showModal();
+            input.focus();
+        }
+    });
+    input.addEventListener("input", () => render(input.value));
+    render();
+}
+
+function initMap() {
+    if (!window.L) {
+        $("#map").textContent = "Map library unavailable.";
+        return;
+    }
+    state.map = L.map("map", { zoomControl: true }).setView([20, 0], 2);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 8,
+        attribution: "OpenStreetMap",
+    }).addTo(state.map);
+}
+
+function renderEvents(events = state.events) {
+    const feed = $("#event-feed");
+    const table = $("#events-table");
+    feed.replaceChildren();
+    table.replaceChildren();
+
+    events.forEach((event) => {
+        const card = document.createElement("article");
+        card.className = "event-card";
+        const title = document.createElement("strong");
+        title.textContent = event.title;
+        const meta = document.createElement("small");
+        meta.textContent = `${event.category} | ${event.source} | ${event.confidence}`;
+        card.append(title, meta);
+        feed.appendChild(card);
+
+        const row = document.createElement("tr");
+        [event.title, event.category, event.source, event.confidence, event.status].forEach((value) => {
+            const cell = document.createElement("td");
+            cell.textContent = value || "";
+            row.appendChild(cell);
+        });
+        table.appendChild(row);
+    });
+
+    $("#metric-events").textContent = events.length;
+    $("#map-status").textContent = `${events.length} mapped records`;
+    renderMarkers(events);
+}
+
+function renderMarkers(events) {
+    if (!state.map) return;
+    state.markers.forEach((marker) => marker.remove());
+    state.markers = [];
+    events.forEach((event) => {
+        if (event.latitude === null || event.longitude === null || event.latitude === undefined) return;
+        const marker = L.circleMarker([event.latitude, event.longitude], {
+            radius: 8,
+            color: "#55d98b",
+            fillColor: "#55d98b",
+            fillOpacity: 0.7,
+        }).addTo(state.map);
+        marker.bindPopup(`<strong>${escapeHtml(event.title)}</strong><br>${escapeHtml(event.source)}<br>${escapeHtml(event.confidence)}`);
+        state.markers.push(marker);
+    });
+}
+
+async function loadEvents() {
+    const result = await api("/events");
+    state.events = result.data;
+    renderEvents();
+}
+
+function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, (char) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+    })[char]);
+}
+
+async function loadSources() {
+    const result = await api("/sources");
+    state.sources = result.data;
+    $("#metric-sources").textContent = state.sources.length;
+    renderSources();
+}
+
+function renderSources() {
+    const filter = $("#source-filter").value;
+    const table = $("#sources-table");
+    table.replaceChildren();
+    state.sources
+        .filter((source) => filter === "all" || source.status === filter)
+        .forEach((source) => {
+            const row = document.createElement("tr");
+            const values = [
+                source.name,
+                source.type,
+                source.requires_api_key ? "Yes" : "No",
+                source.requires_payment ? "Yes" : "No",
+                source.status,
+            ];
+            values.forEach((value, index) => {
+                const cell = document.createElement("td");
+                if (index === 4) {
+                    const badge = document.createElement("span");
+                    badge.className = `status ${source.status}`;
+                    badge.textContent = value;
+                    cell.appendChild(badge);
+                } else {
+                    cell.textContent = value;
                 }
-            }
-        }
-        
-        html += `</div>`;
-        
-        if (data.subdomains && data.subdomains.length > 0) {
-            html += `
-                <div class="result-card">
-                    <h3>Subdomains <span class="status success">${data.subdomains.length} found</span></h3>
-                    <div class="platform-list">
-                        ${data.subdomains.map(sub => `<div class="platform-item found"><div class="platform-icon"></div><span>${sub}</span></div>`).join('')}
-                    </div>
-                </div>
-            `;
-        }
-        
-        if (data.web_technologies && data.web_technologies.length > 0) {
-            html += `
-                <div class="result-card">
-                    <h3>Web Technologies</h3>
-                    <div class="platform-list">
-                        ${data.web_technologies.map(tech => `<div class="platform-item found"><div class="platform-icon"></div><span>${tech}</span></div>`).join('')}
-                    </div>
-                </div>
-            `;
-        }
-        
-        resultsDiv.innerHTML = html;
-    } catch (error) {
-        hideLoading();
-        resultsDiv.innerHTML = `<div class="error">Error: ${error.message}</div>`;
+                row.appendChild(cell);
+            });
+            const enabled = document.createElement("td");
+            const toggle = document.createElement("input");
+            toggle.type = "checkbox";
+            toggle.checked = source.enabled;
+            toggle.addEventListener("change", async () => {
+                await api(`/sources/${encodeURIComponent(source.name)}`, {
+                    method: "PATCH",
+                    body: JSON.stringify({ enabled: toggle.checked }),
+                });
+                await loadSources();
+            });
+            enabled.appendChild(toggle);
+            row.appendChild(enabled);
+            table.appendChild(row);
+        });
+}
+
+async function loadEntities() {
+    const result = await api("/entities");
+    const entities = result.data;
+    $("#metric-entities").textContent = entities.length;
+    const table = $("#entities-table");
+    table.replaceChildren();
+    entities.forEach((entity) => {
+        const row = document.createElement("tr");
+        [entity.type, entity.value, entity.confidence, entity.sources.join(", ")].forEach((value) => {
+            const cell = document.createElement("td");
+            cell.textContent = value;
+            row.appendChild(cell);
+        });
+        table.appendChild(row);
+    });
+}
+
+async function loadEvidenceCount() {
+    const result = await api("/evidence");
+    $("#metric-evidence").textContent = result.data.length;
+}
+
+async function loadGraph() {
+    const result = await api("/graph");
+    if (!window.cytoscape) {
+        $("#graph-canvas").textContent = pretty(result.data);
+        return;
+    }
+    const nodes = result.data.nodes.map((node) => ({
+        data: { id: node.id, label: `${node.type}: ${node.value}` },
+    }));
+    const edges = result.data.edges.map((edge) => ({
+        data: { id: edge.id, source: edge.source, target: edge.target, label: edge.relationship },
+    }));
+    state.graph = cytoscape({
+        container: $("#graph-canvas"),
+        elements: [...nodes, ...edges],
+        style: [
+            { selector: "node", style: { label: "data(label)", "background-color": "#55d98b", color: "#f2f0e8", "font-size": 10 } },
+            { selector: "edge", style: { label: "data(label)", width: 2, "line-color": "#67d5d8", "target-arrow-color": "#67d5d8", "target-arrow-shape": "triangle", color: "#a6a394", "font-size": 8 } },
+        ],
+        layout: { name: "cose", animate: false },
+    });
+}
+
+async function loadCases() {
+    const result = await api("/investigations");
+    const list = $("#cases-list");
+    list.replaceChildren();
+    if (!result.data.length) {
+        list.textContent = "No cases yet.";
+        return;
+    }
+    result.data.forEach((item) => {
+        const row = document.createElement("div");
+        row.className = "event-card";
+        const title = document.createElement("strong");
+        title.textContent = item.title;
+        const meta = document.createElement("small");
+        meta.textContent = `${item.id} | ${item.status}`;
+        row.append(title, meta);
+        list.appendChild(row);
+    });
+}
+
+async function refreshMetrics() {
+    await Promise.all([loadEntities(), loadEvidenceCount(), loadSources(), loadEvents()]);
+}
+
+function initFilters() {
+    $("#event-filter").addEventListener("change", (event) => {
+        const value = event.target.value;
+        renderEvents(value === "all" ? state.events : state.events.filter((item) => item.category === value));
+    });
+    $("#source-filter").addEventListener("change", renderSources);
+    $("#refresh-events").addEventListener("click", loadEvents);
+    $("#load-correlations").addEventListener("click", async () => {
+        const result = await api("/events/correlated");
+        $("#correlation-output").textContent = pretty(result);
+    });
+}
+
+async function boot() {
+    initNavigation();
+    initForms();
+    initPalette();
+    initFilters();
+    initMap();
+    await refreshMetrics();
+    await loadCases();
+    if (window.location.pathname === "/settings/sources") {
+        showView("sources");
     }
 }
 
-// Username Search
-async function searchUsername(event) {
-    event.preventDefault();
-    const username = document.getElementById('username-input').value;
-    const resultsDiv = document.getElementById('username-results');
-    
-    showLoading();
-    resultsDiv.innerHTML = '';
-    
-    try {
-        const response = await fetch(`${API_BASE}/api/username`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ username })
-        });
-        
-        const data = await response.json();
-        hideLoading();
-        
-        let html = `
-            <div class="result-card">
-                <h3>Username: ${data.username} <span class="status success">${data.platforms_found.length} profiles found</span></h3>
-            </div>
-        `;
-        
-        if (data.platforms_found.length > 0) {
-            html += `
-                <div class="result-card">
-                    <h3>Found Profiles</h3>
-                    <div class="platform-list">
-                        ${data.platforms_found.map(p => `
-                            <div class="platform-item found">
-                                <div class="platform-icon"></div>
-                                <div>
-                                    <strong>${p.name}</strong><br>
-                                    <a href="${p.url}" target="_blank">${p.url}</a>
-                                </div>
-                            </div>
-                        `).join('')}
-                    </div>
-                </div>
-            `;
-        }
-        
-        resultsDiv.innerHTML = html;
-    } catch (error) {
-        hideLoading();
-        resultsDiv.innerHTML = `<div class="error">Error: ${error.message}</div>`;
-    }
-}
-
-// IP Intelligence
-async function scanIP(event) {
-    event.preventDefault();
-    const ip = document.getElementById('ip-input').value;
-    const resultsDiv = document.getElementById('ip-results');
-    
-    showLoading();
-    resultsDiv.innerHTML = '';
-    
-    try {
-        const response = await fetch(`${API_BASE}/api/ip`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ip, skip_portscan: true })
-        });
-        
-        const data = await response.json();
-        hideLoading();
-        
-        let html = `<div class="result-card"><h3>IP Information</h3>`;
-        
-        if (data.geolocation && Object.keys(data.geolocation).length > 0) {
-            const geo = data.geolocation;
-            html += `
-                <div class="result-item">
-                    <div class="label">IP Address:</div>
-                    <div class="value">${data.ip}</div>
-                </div>
-                <div class="result-item">
-                    <div class="label">Location:</div>
-                    <div class="value">${geo.city}, ${geo.region}, ${geo.country}</div>
-                </div>
-                <div class="result-item">
-                    <div class="label">Coordinates:</div>
-                    <div class="value">${geo.lat}, ${geo.lon}</div>
-                </div>
-                <div class="result-item">
-                    <div class="label">ISP:</div>
-                    <div class="value">${geo.isp}</div>
-                </div>
-                <div class="result-item">
-                    <div class="label">Organization:</div>
-                    <div class="value">${geo.org}</div>
-                </div>
-                <div class="result-item">
-                    <div class="label">Timezone:</div>
-                    <div class="value">${geo.timezone}</div>
-                </div>
-            `;
-        }
-        
-        if (data.reverse_dns) {
-            html += `
-                <div class="result-item">
-                    <div class="label">Reverse DNS:</div>
-                    <div class="value">${data.reverse_dns}</div>
-                </div>
-            `;
-        }
-        
-        html += `</div>`;
-        resultsDiv.innerHTML = html;
-    } catch (error) {
-        hideLoading();
-        resultsDiv.innerHTML = `<div class="error">Error: ${error.message}</div>`;
-    }
-}
-
-// Social Media Search
-async function scanSocial(event) {
-    event.preventDefault();
-    const username = document.getElementById('social-input').value;
-    const resultsDiv = document.getElementById('social-results');
-    
-    showLoading();
-    resultsDiv.innerHTML = '';
-    
-    try {
-        const response = await fetch(`${API_BASE}/api/social`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ username })
-        });
-        
-        const data = await response.json();
-        hideLoading();
-        
-        let html = '';
-        
-        for (const [platform, info] of Object.entries(data.profiles)) {
-            if (info.exists) {
-                html += `
-                    <div class="result-card">
-                        <h3>${platform.charAt(0).toUpperCase() + platform.slice(1)} <span class="status success">Found</span></h3>
-                        ${info.url ? `<div class="result-item"><div class="label">Profile:</div><div class="value"><a href="${info.url}" target="_blank">${info.url}</a></div></div>` : ''}
-                        ${info.name ? `<div class="result-item"><div class="label">Name:</div><div class="value">${info.name}</div></div>` : ''}
-                        ${info.bio ? `<div class="result-item"><div class="label">Bio:</div><div class="value">${info.bio}</div></div>` : ''}
-                        ${info.location ? `<div class="result-item"><div class="label">Location:</div><div class="value">${info.location}</div></div>` : ''}
-                        ${info.followers !== undefined ? `<div class="result-item"><div class="label">Followers:</div><div class="value">${info.followers}</div></div>` : ''}
-                        ${info.public_repos !== undefined ? `<div class="result-item"><div class="label">Public Repos:</div><div class="value">${info.public_repos}</div></div>` : ''}
-                        ${info.karma !== undefined ? `<div class="result-item"><div class="label">Karma:</div><div class="value">${info.karma}</div></div>` : ''}
-                    </div>
-                `;
-            }
-        }
-        
-        if (!html) {
-            html = '<div class="error">No social media profiles found for this username.</div>';
-        }
-        
-        resultsDiv.innerHTML = html;
-    } catch (error) {
-        hideLoading();
-        resultsDiv.innerHTML = `<div class="error">Error: ${error.message}</div>`;
-    }
-}
+boot().catch((error) => showToast(error.message));

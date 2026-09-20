@@ -3,90 +3,231 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>OSINT Sources - Intelligence Gathering Toolkit</title>
+    <title>OSINT Intelligence Platform</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
     <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-    <div class="container">
-        <header>
-            <h1>🔍 OSINT Sources</h1>
-            <p>Open Source Intelligence Gathering Toolkit</p>
-        </header>
+    <div class="shell">
+        <aside class="sidebar" id="sidebar">
+            <div class="brand">
+                <span class="brand-mark"></span>
+                <div>
+                    <strong>OSINT Command</strong>
+                    <small>Free-source monitor</small>
+                </div>
+            </div>
+            <nav class="nav" aria-label="Primary">
+                <button class="nav-item active" data-view="dashboard">Dashboard</button>
+                <button class="nav-item" data-view="investigate">Investigate</button>
+                <button class="nav-item" data-view="entities">Entities</button>
+                <button class="nav-item" data-view="graph">Graph</button>
+                <button class="nav-item" data-view="events">Events</button>
+                <button class="nav-item" data-view="sources">Sources</button>
+                <button class="nav-item" data-view="reports">Reports</button>
+            </nav>
+            <div class="ethics">
+                <strong>Legal use only</strong>
+                <span>Passive OSINT is default. Active recon requires explicit server configuration.</span>
+            </div>
+        </aside>
 
-        <div class="tabs">
-            <button class="tab-button active" onclick="openTab('email')">Email OSINT</button>
-            <button class="tab-button" onclick="openTab('domain')">Domain OSINT</button>
-            <button class="tab-button" onclick="openTab('username')">Username Search</button>
-            <button class="tab-button" onclick="openTab('ip')">IP Intelligence</button>
-            <button class="tab-button" onclick="openTab('social')">Social Media</button>
-        </div>
+        <main class="workspace">
+            <header class="topbar">
+                <button class="icon-button" id="sidebar-toggle" aria-label="Toggle sidebar">Menu</button>
+                <form class="global-search" id="global-search">
+                    <input id="search-input" name="query" autocomplete="off" placeholder="Search anything...">
+                    <button type="submit">Search</button>
+                </form>
+                <button class="palette-button" id="palette-open">Ctrl+K</button>
+                <div class="live-pill"><span></span> LIVE</div>
+            </header>
 
-        <!-- Email OSINT Tab -->
-        <div id="email" class="tab-content active">
-            <h2>Email OSINT</h2>
-            <p>Validate emails, check domains, and search for data breaches</p>
-            <form onsubmit="scanEmail(event)">
-                <input type="email" id="email-input" placeholder="Enter email address" required>
-                <button type="submit">Scan Email</button>
-            </form>
-            <div id="email-results" class="results"></div>
-        </div>
+            <section class="view active" id="view-dashboard">
+                <div class="dashboard-grid">
+                    <section class="map-panel">
+                        <div class="panel-head">
+                            <div>
+                                <h1>Global Intelligence Map</h1>
+                                <p id="map-status">Loading events</p>
+                            </div>
+                            <select id="event-filter">
+                                <option value="all">All categories</option>
+                                <option>Natural Disaster</option>
+                                <option>Geopolitical</option>
+                                <option>Cybersecurity</option>
+                                <option>Infrastructure</option>
+                            </select>
+                        </div>
+                        <div id="map"></div>
+                    </section>
 
-        <!-- Domain OSINT Tab -->
-        <div id="domain" class="tab-content">
-            <h2>Domain OSINT</h2>
-            <p>WHOIS lookup, DNS records, and subdomain enumeration</p>
-            <form onsubmit="scanDomain(event)">
-                <input type="text" id="domain-input" placeholder="Enter domain (e.g., example.com)" required>
-                <button type="submit">Scan Domain</button>
-            </form>
-            <div id="domain-results" class="results"></div>
-        </div>
+                    <section class="feed-panel">
+                        <div class="panel-head compact">
+                            <h2>Intelligence Feed</h2>
+                            <button id="refresh-events">Refresh</button>
+                        </div>
+                        <div class="feed" id="event-feed"></div>
+                    </section>
 
-        <!-- Username Search Tab -->
-        <div id="username" class="tab-content">
-            <h2>Username Search</h2>
-            <p>Search for a username across 15+ platforms</p>
-            <form onsubmit="searchUsername(event)">
-                <input type="text" id="username-input" placeholder="Enter username" required>
-                <button type="submit">Search Username</button>
-            </form>
-            <div id="username-results" class="results"></div>
-        </div>
+                    <section class="summary-band">
+                        <div class="metric">
+                            <span id="metric-entities">0</span>
+                            <small>Entities</small>
+                        </div>
+                        <div class="metric">
+                            <span id="metric-events">0</span>
+                            <small>Events</small>
+                        </div>
+                        <div class="metric">
+                            <span id="metric-sources">0</span>
+                            <small>Sources</small>
+                        </div>
+                        <div class="metric">
+                            <span id="metric-evidence">0</span>
+                            <small>Evidence</small>
+                        </div>
+                    </section>
+                </div>
+            </section>
 
-        <!-- IP Intelligence Tab -->
-        <div id="ip" class="tab-content">
-            <h2>IP Intelligence</h2>
-            <p>Geolocation, reverse DNS, and network information</p>
-            <form onsubmit="scanIP(event)">
-                <input type="text" id="ip-input" placeholder="Enter IP address" required>
-                <button type="submit">Scan IP</button>
-            </form>
-            <div id="ip-results" class="results"></div>
-        </div>
+            <section class="view" id="view-investigate">
+                <div class="tool-grid">
+                    <form class="tool-panel" data-scan="email">
+                        <h2>Email</h2>
+                        <input name="value" type="email" placeholder="analyst@example.com" required>
+                        <button type="submit">Run Email OSINT</button>
+                    </form>
+                    <form class="tool-panel" data-scan="domain">
+                        <h2>Domain</h2>
+                        <input name="value" placeholder="example.com" required>
+                        <label class="toggle"><input type="checkbox" name="active"> Active subdomain probe</label>
+                        <button type="submit">Run Domain OSINT</button>
+                    </form>
+                    <form class="tool-panel" data-scan="ip">
+                        <h2>IP</h2>
+                        <input name="value" placeholder="8.8.8.8" required>
+                        <label class="toggle"><input type="checkbox" name="active"> Active port scan</label>
+                        <button type="submit">Run IP OSINT</button>
+                    </form>
+                    <form class="tool-panel" data-scan="username">
+                        <h2>Username</h2>
+                        <input name="value" placeholder="targetuser" required>
+                        <button type="submit">Search Username</button>
+                    </form>
+                    <form class="tool-panel" data-scan="phone">
+                        <h2>Phone</h2>
+                        <input name="value" placeholder="+14155552671" required>
+                        <button type="submit">Analyze Phone</button>
+                    </form>
+                    <form class="tool-panel" id="case-form">
+                        <h2>Case</h2>
+                        <input name="title" placeholder="Example Domain Investigation" required>
+                        <input name="target" placeholder="Target">
+                        <button type="submit">Create Case</button>
+                    </form>
+                </div>
+                <section class="results-panel">
+                    <div class="panel-head compact">
+                        <h2>Results</h2>
+                        <button id="clear-results">Clear</button>
+                    </div>
+                    <pre id="results-output">No investigation results yet.</pre>
+                </section>
+            </section>
 
-        <!-- Social Media Tab -->
-        <div id="social" class="tab-content">
-            <h2>Social Media OSINT</h2>
-            <p>Find social media profiles across major platforms</p>
-            <form onsubmit="scanSocial(event)">
-                <input type="text" id="social-input" placeholder="Enter username" required>
-                <button type="submit">Search Profiles</button>
-            </form>
-            <div id="social-results" class="results"></div>
-        </div>
+            <section class="view" id="view-entities">
+                <div class="panel-head">
+                    <div>
+                        <h1>Entities</h1>
+                    </div>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Type</th><th>Value</th><th>Confidence</th><th>Sources</th></tr></thead>
+                        <tbody id="entities-table"></tbody>
+                    </table>
+                </div>
+            </section>
 
-        <footer>
-            <p>⚠️ <strong>Legal Disclaimer:</strong> This toolkit is for educational and legal security research purposes only. Always obtain proper authorization and comply with local laws.</p>
-            <p>© 2026 OSINT Sources | <a href="https://github.com" target="_blank">GitHub</a> | <a href="/docs" target="_blank">API Docs</a></p>
-        </footer>
+            <section class="view" id="view-graph">
+                <div class="panel-head">
+                    <div>
+                        <h1>Relationship Graph</h1>
+                    </div>
+                </div>
+                <div id="graph-canvas"></div>
+            </section>
+
+            <section class="view" id="view-events">
+                <div class="panel-head">
+                    <div>
+                        <h1>Events</h1>
+                    </div>
+                    <button id="load-correlations">Correlate</button>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Title</th><th>Category</th><th>Source</th><th>Confidence</th><th>Status</th></tr></thead>
+                        <tbody id="events-table"></tbody>
+                    </table>
+                </div>
+                <pre id="correlation-output"></pre>
+            </section>
+
+            <section class="view" id="view-sources">
+                <div class="panel-head">
+                    <div>
+                        <h1>Source Registry</h1>
+                    </div>
+                    <select id="source-filter">
+                        <option value="all">All</option>
+                        <option value="active">Active</option>
+                        <option value="optional">Optional</option>
+                        <option value="planned">Planned</option>
+                    </select>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Source</th><th>Type</th><th>Key</th><th>Payment</th><th>Status</th><th>Enabled</th></tr></thead>
+                        <tbody id="sources-table"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="view" id="view-reports">
+                <div class="tool-grid narrow">
+                    <form class="tool-panel" id="report-form">
+                        <h2>Generate Brief</h2>
+                        <select name="format">
+                            <option value="json">JSON</option>
+                            <option value="html">HTML</option>
+                            <option value="csv">CSV</option>
+                            <option value="markdown">Markdown</option>
+                        </select>
+                        <button type="submit">Generate</button>
+                    </form>
+                    <section class="tool-panel">
+                        <h2>Cases</h2>
+                        <div id="cases-list"></div>
+                    </section>
+                </div>
+                <pre id="report-output"></pre>
+            </section>
+        </main>
     </div>
 
-    <div id="loading" class="loading">
-        <div class="spinner"></div>
-        <p>Gathering intelligence...</p>
-    </div>
+    <dialog id="command-palette">
+        <form method="dialog" class="palette">
+            <input id="palette-input" placeholder="Command">
+            <div id="palette-list"></div>
+        </form>
+    </dialog>
 
+    <div class="toast" id="toast"></div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/cytoscape@3.28.1/dist/cytoscape.min.js"></script>
     <script src="/static/script.js"></script>
 </body>
 </html>

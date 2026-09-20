@@ -1,0 +1,15 @@
+services:
+  osint-platform:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      PORT: 8000
+      OSINT_ENABLE_ACTIVE_RECON: "false"
+      OSINT_DB_PATH: /app/data/osint_platform.db
+    volumes:
+      - osint-data:/app/data
+
+volumes:
+  osint-data:
+

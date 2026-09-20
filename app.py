@@ -1,149 +1,101 @@
-from fastapi import FastAPI, HTTPException
-from fastapi.staticfiles import StaticFiles
-from fastapi.responses import HTMLResponse, JSONResponse
+from __future__ import annotations
+
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
 import uvicorn
-from typing import Optional
-import json
-import os
 
-# Import OSINT tools
-import sys
-sys.path.append('tools')
+from api.osint import router as osint_router
+from api.osint import scan_domain as v1_scan_domain
+from api.osint import scan_email as v1_scan_email
+from api.osint import scan_ip as v1_scan_ip
+from api.osint import scan_social as v1_scan_social
+from api.osint import search_username as v1_search_username
+from api.platform import router as platform_router
+from api.schemas import DomainRequest, EmailRequest, IPRequest, UsernameRequest
+from core.config import BASE_DIR, settings
+from database.repositories import bootstrap
 
-from tools.email_osint import EmailOSINT
-from tools.domain_osint import DomainOSINT
-from tools.username_search import UsernameSearch
-from tools.ip_osint import IPOSINT
-from tools.social_osint import SocialOSINT
 
-app = FastAPI(
-    title="OSINT Sources API",
-    description="Open Source Intelligence gathering toolkit",
-    version="1.0.0"
-)
+def create_app() -> FastAPI:
+    app = FastAPI(
+        title=settings.app_name,
+        description="Free-source OSINT and global intelligence platform",
+        version=settings.version,
+    )
 
-# CORS middleware
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(settings.cors_origins),
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
-# Load config
-def load_config():
-    try:
-        with open('config.json', 'r') as f:
-            return json.load(f)
-    except FileNotFoundError:
-        return {}
+    bootstrap()
 
-config = load_config()
+    app.include_router(osint_router)
+    app.include_router(platform_router)
 
-# Request models
-class EmailRequest(BaseModel):
-    email: str
+    @app.get("/", response_class=HTMLResponse)
+    async def read_root() -> str:
+        return (BASE_DIR / "static" / "index.html").read_text(encoding="utf-8")
 
-class DomainRequest(BaseModel):
-    domain: str
+    @app.get("/settings/sources", response_class=HTMLResponse)
+    async def source_settings() -> str:
+        return (BASE_DIR / "static" / "index.html").read_text(encoding="utf-8")
 
-class UsernameRequest(BaseModel):
-    username: str
+    @app.get("/health")
+    async def root_health() -> dict:
+        return {
+            "status": "healthy",
+            "version": settings.version,
+            "api_keys_required": False,
+        }
 
-class IPRequest(BaseModel):
-    ip: str
-    skip_portscan: bool = True
+    @app.get("/api/health")
+    async def legacy_health() -> dict:
+        return {
+            "status": "healthy",
+            "version": settings.version,
+            "compatibility": "legacy /api routes enabled",
+        }
 
-# Routes
-@app.get("/", response_class=HTMLResponse)
-async def read_root():
-    with open("static/index.html", "r", encoding="utf-8") as f:
-        return f.read()
+    @app.post("/api/email")
+    async def legacy_email(request: EmailRequest) -> dict:
+        response = await v1_scan_email(request)
+        return response["data"]
 
-@app.get("/api/health")
-async def health_check():
-    return {"status": "healthy", "version": "1.0.0"}
+    @app.post("/api/domain")
+    async def legacy_domain(request: DomainRequest) -> dict:
+        response = await v1_scan_domain(request)
+        return response["data"]
 
-@app.post("/api/email")
-async def scan_email(request: EmailRequest):
-    try:
-        osint = EmailOSINT(request.email, config)
-        # Run checks without terminal output
-        osint.validate_format()
-        if osint.results["valid_format"]:
-            osint.check_domain()
-            osint.check_disposable()
-            osint.check_haveibeenpwned()
-            osint.search_social_profiles()
-        return JSONResponse(content=osint.results)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    @app.post("/api/username")
+    async def legacy_username(request: UsernameRequest) -> dict:
+        response = await v1_search_username(request)
+        return response["data"]
 
-@app.post("/api/domain")
-async def scan_domain(request: DomainRequest):
-    try:
-        osint = DomainOSINT(request.domain, config)
-        osint.get_whois()
-        osint.get_dns_records()
-        osint.enumerate_subdomains()
-        osint.detect_web_technologies()
-        return JSONResponse(content=osint.results)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    @app.post("/api/ip")
+    async def legacy_ip(request: IPRequest) -> dict:
+        response = await v1_scan_ip(request)
+        return response["data"]
 
-@app.post("/api/username")
-async def search_username(request: UsernameRequest):
-    try:
-        searcher = UsernameSearch(request.username, config)
-        # Run search silently
-        found = []
-        not_found = []
-        
-        for platform in searcher.platforms[:15]:  # Limit to 15 platforms for faster response
-            result = searcher.check_platform(platform)
-            if result['status'] == 'found':
-                found.append(result)
-            elif result['status'] == 'not_found':
-                not_found.append(result)
-        
-        searcher.results["platforms_found"] = found
-        searcher.results["platforms_not_found"] = not_found
-        searcher.results["total_checked"] = len(found) + len(not_found)
-        
-        return JSONResponse(content=searcher.results)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    @app.post("/api/social")
+    async def legacy_social(request: UsernameRequest) -> dict:
+        response = await v1_scan_social(request)
+        return response["data"]
 
-@app.post("/api/ip")
-async def scan_ip(request: IPRequest):
-    try:
-        osint = IPOSINT(request.ip, config)
-        osint.get_geolocation()
-        osint.get_reverse_dns()
-        if not request.skip_portscan:
-            osint.check_common_ports()
-        return JSONResponse(content=osint.results)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
+    return app
 
-@app.post("/api/social")
-async def scan_social(request: UsernameRequest):
-    try:
-        osint = SocialOSINT(request.username, config)
-        osint.check_github()
-        osint.check_twitter()
-        osint.check_instagram()
-        osint.check_reddit()
-        return JSONResponse(content=osint.results)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
 
-# Mount static files
-app.mount("/static", StaticFiles(directory="static"), name="static")
+app = create_app()
+
 
 if __name__ == "__main__":
-    port = int(os.environ.get("PORT", 8001))
+    import os
+
+    port = int(os.environ.get("PORT", 8000))
     uvicorn.run("app:app", host="0.0.0.0", port=port, reload=False)

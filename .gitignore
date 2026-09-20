@@ -17,7 +17,7 @@ output/
 *.csv
 *.json
 *.xlsx
-reports/
+output/reports/
 
 # IDE
 .vscode/
@@ -32,3 +32,9 @@ Thumbs.db
 # Logs
 *.log
 logs/
+
+# Local platform state
+*.db
+*.sqlite
+*.sqlite3
+.env

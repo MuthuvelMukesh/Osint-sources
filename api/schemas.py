@@ -1,0 +1,49 @@
+from __future__ import annotations
+
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+
+class EmailRequest(BaseModel):
+    email: str
+
+
+class DomainRequest(BaseModel):
+    domain: str
+    active: bool = False
+
+
+class UsernameRequest(BaseModel):
+    username: str
+
+
+class IPRequest(BaseModel):
+    ip: str
+    skip_portscan: bool = True
+
+
+class IndicatorRequest(BaseModel):
+    value: str
+
+
+class InvestigationRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    target: str | None = None
+
+
+class SourceToggleRequest(BaseModel):
+    enabled: bool
+
+
+class ReportRequest(BaseModel):
+    investigation_id: str | None = None
+    format: str = "json"
+
+
+class APIEnvelope(BaseModel):
+    status: str
+    data: Any
+    evidence: list[dict] = []
+    errors: list[dict] = []
+

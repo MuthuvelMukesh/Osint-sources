@@ -1,128 +1,161 @@
-# 🔍 OSINT Sources Toolkit
+# OSINT Intelligence Platform
 
-A comprehensive web-based Open Source Intelligence (OSINT) platform for gathering and analyzing publicly available information.
+A free-source OSINT and global intelligence platform built from the original OSINT Sources toolkit. The application now combines the existing email, domain, username, IP, social, and metadata tools with a FastAPI `/api/v1` platform layer, SQLite persistence, evidence provenance, entity correlation, source registry, timeline, reports, and a dark intelligence-console dashboard.
 
-## ✨ Features
+The platform starts with no API keys. Optional/freemium services are never required for core operation.
 
-- **Email Intelligence**: Validate emails, check domains, and search for data breaches
-- **Domain Intelligence**: WHOIS lookup, DNS records, subdomain enumeration
-- **Social Media Intelligence**: Profile discovery across major platforms
-- **IP Intelligence**: Geolocation, reverse DNS, network information
-- **Username Search**: Search usernames across 15+ platforms
-- **Modern Web UI**: Beautiful, responsive interface with real-time results
+## Architecture
 
-## 🚀 Quick Deploy
+```text
+app.py                 FastAPI app, static UI, legacy route compatibility
+api/                   Versioned API routers and schemas
+core/                  Config, validation, logging, rate limiting, exceptions
+integrations/          Free/open/optional source registry
+database/              SQLite schema and repositories
+correlation/           Entity, relationship, confidence, event correlation
+intelligence/          Event feed, timeline, summaries, risk placeholders
+reports/               JSON, HTML, CSV, PDF-placeholder renderers
+tools/                 Preserved original OSINT tools
+static/                Intelligence dashboard UI
+tests/                 Unit and API tests
+```
 
-### Deploy to Render (Free)
-[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy)
+## Implemented Features
 
-1. Click the button above
-2. Connect your GitHub repository
-3. The service will automatically deploy
+- Professional dashboard with global search, command palette, source registry, event feed, map panel, graph panel, cases, and reports.
+- Legacy endpoints preserved: `/api/email`, `/api/domain`, `/api/username`, `/api/ip`, `/api/social`.
+- Versioned API endpoints under `/api/v1`.
+- SQLite tables for investigations, entities, relationships, evidence, sources, observations, events, timeline events, reports, and source health.
+- Evidence records preserve source, collector, timestamp, raw result, normalized result, hash, and confidence.
+- Passive-by-default OSINT with active port scanning/subdomain probing blocked unless `OSINT_ENABLE_ACTIVE_RECON=true`.
+- File metadata API with hashes and preserved CLI metadata extractor.
+- Phone metadata using `phonenumbers`.
+- Safe dork query generation without search-engine bypass.
+- Source registry classifies free, public, open-source, local, community, and optional API sources.
 
-### Deploy to Railway (Free)
-[![Deploy on Railway](https://railway.app/button.svg)](https://railway.app/new/template)
+## Free Integration Registry
 
-1. Click the button above
-2. Connect your GitHub repository
-3. Environment variables are optional
+| Integration | Category | Free | API Key | Local | Status |
+| --- | --- | --- | --- | --- | --- |
+| DNS Resolver | Domain | Yes | No | No | Active |
+| WHOIS | Domain | Public data | No | No | Active |
+| GitHub Public API | Social | Yes, rate limited | No | No | Active |
+| Reddit Public Profile | Social | Public data | No | No | Active |
+| ip-api.com | IP | Yes, limited | No | No | Active |
+| Leaflet | Map UI | Open source | No | Browser/CDN | Active |
+| Cytoscape.js | Graph UI | Open source | No | Browser/CDN | Active |
+| crt.sh | Domain | Public data | No | No | Planned |
+| Wayback Machine | Archive | Public data | No | No | Planned |
+| Common Crawl | Archive | Public data | No | No | Planned |
+| URLhaus | Threat intel | Community feed | No | No | Planned |
+| ThreatFox | Threat intel | Community feed | No | No | Planned |
+| MalwareBazaar | Threat intel | Community feed | No | No | Planned |
+| Feodo Tracker | Threat intel | Community feed | No | No | Planned |
+| USGS Earthquake Feed | Events | Public data | No | No | Planned |
+| GDELT | News | Public data | No | No | Planned |
+| ReliefWeb | Events | Free API | No | No | Planned |
+| Sherlock | Username | Open source | No | Optional | Optional |
+| Maigret | Username | Open source | No | Optional | Optional |
+| Holehe | Email | Open source | No | Optional | Optional |
+| AlienVault OTX | Threat intel | Free API | Yes | No | Optional |
+| Shodan | IP | Freemium optional | Yes | No | Optional |
+| VirusTotal | Threat intel | Freemium optional | Yes | No | Optional |
+| AbuseIPDB | Threat intel | Freemium optional | Yes | No | Optional |
 
-### Deploy to Replit
-1. Import this repository to Replit
-2. Click "Run" - that's it!
+## API Endpoints
 
-## 💻 Local Development
+- `GET /health`
+- `GET /api/health`
+- `POST /api/v1/email`
+- `POST /api/v1/domain`
+- `POST /api/v1/ip`
+- `POST /api/v1/username`
+- `POST /api/v1/social`
+- `POST /api/v1/phone`
+- `POST /api/v1/url`
+- `POST /api/v1/file`
+- `POST /api/v1/threat`
+- `POST /api/v1/dorks`
+- `GET /api/v1/news`
+- `GET /api/v1/events`
+- `GET /api/v1/events/correlated`
+- `GET /api/v1/entities`
+- `POST /api/v1/entities`
+- `GET /api/v1/graph`
+- `GET /api/v1/timeline`
+- `GET /api/v1/evidence`
+- `GET /api/v1/investigations`
+- `POST /api/v1/investigations`
+- `POST /api/v1/reports`
+- `GET /api/v1/sources`
+- `PATCH /api/v1/sources/{name}`
+- `GET /api/v1/source-health`
 
-### Installation
+Interactive API docs are available at `/docs`.
+
+## Local Setup
 
 ```bash
-# Clone the repository
-git clone <your-repo-url>
-cd Osint-sources
-
-# Install dependencies
+python -m venv .venv
+.venv\Scripts\activate
 pip install -r requirements.txt
-
-# Copy config template
-cp config.template.json config.json
-
-# Run the application
 python app.py
 ```
 
-Visit `http://localhost:8000` in your browser.
+Open `http://localhost:8000`.
 
-### Using CLI Tools
+The app uses SQLite by default and creates `osint_platform.db` automatically.
 
-You can also use the command-line tools directly:
-
-```bash
-# Email Intelligence
-python tools/email_osint.py --email target@example.com
-
-# Domain Intelligence
-python tools/domain_osint.py --domain example.com
-
-# Username Search
-python tools/username_search.py --username targetuser
-
-# IP Intelligence
-python tools/ip_osint.py --ip 8.8.8.8
-
-# Social Media
-python tools/social_osint.py --username targetuser
-```
-
-## 🔧 Configuration
-
-Edit `config.json` to add API keys for enhanced features:
-
-```json
-{
-  "api_keys": {
-    "shodan": "YOUR_SHODAN_API_KEY",
-    "virustotal": "YOUR_VIRUSTOTAL_API_KEY",
-    "hunter_io": "YOUR_HUNTER_IO_API_KEY",
-    "haveibeenpwned": "YOUR_HIBP_API_KEY"
-  }
-}
-```
-
-**Note**: API keys are optional. Most features work without them.
-
-## 🐳 Docker Deployment
+## Docker
 
 ```bash
-# Build the image
-docker build -t osint-sources .
-
-# Run the container
-docker run -p 8000:8000 osint-sources
+docker build -t osint-platform .
+docker run -p 8000:8000 osint-platform
 ```
 
-## 📚 API Documentation
+Or:
 
-Once running, visit `/docs` for interactive API documentation (Swagger UI).
+```bash
+docker compose up --build
+```
 
-## 🛠️ Tech Stack
+## Environment Variables
 
-- **Backend**: FastAPI (Python)
-- **Frontend**: Vanilla JavaScript, HTML5, CSS3
-- **Deployment**: Docker, Render, Railway, or any Python hosting
-- **APIs**: Multiple OSINT data sources
+See `.env.example`.
 
-## Legal Disclaimer
+Important defaults:
 
-⚠️ **Important**: This toolkit is for educational and legal security research purposes only. Always:
-- Obtain proper authorization before testing
-- Comply with local laws and regulations
-- Respect privacy and terms of service
-- Use responsibly and ethically
+- `PORT=8000`
+- `OSINT_ENABLE_ACTIVE_RECON=false`
+- `OSINT_DB_PATH=osint_platform.db`
+- API keys are optional and blank by default.
 
-## Contributing
+## Security Model
 
-Contributions are welcome! Please feel free to submit a Pull Request.
+- Input validation for email, domain, IP, username, URL, and hashes.
+- SSRF guard for URL targets.
+- Active reconnaissance disabled by default.
+- Subprocess-style local tools are registry entries only until installed and wired with safe argument lists and timeouts.
+- No API keys are committed.
+- One failed provider is represented as an error result instead of breaking the full investigation.
+- Results distinguish confirmed, high, medium, low, unverified, and conflicting confidence.
 
-## License
+## Legal Use
 
-MIT License - See LICENSE file for details
+This platform is intended for authorized security research, defensive security, journalism, academic research, and legitimate OSINT investigations. Users are responsible for complying with applicable laws, terms of service, privacy requirements, and authorization boundaries.
+
+## Testing
+
+```bash
+pytest
+```
+
+Tests avoid live third-party dependencies and cover validation, confidence, source registry status, health, source API, active recon blocking, and dork generation.
+
+## Roadmap
+
+- Add live passive crt.sh, RDAP, Wayback, Common Crawl, URLhaus, ThreatFox, MalwareBazaar, Feodo, USGS, GDELT, and ReliefWeb collectors with mocks and rate-limit handling.
+- Add safe subprocess wrappers for Sherlock, Maigret, WhatsMyName, Holehe, Amass, Subfinder, theHarvester, and PhoneInfoga when installed locally.
+- Add WebSocket or Server-Sent Events for live dashboard streaming.
+- Add full PDF rendering and richer investigation report templates.
+- Add Ollama-backed evidence-grounded analyst summaries with source citations.
