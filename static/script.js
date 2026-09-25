@@ -370,10 +370,104 @@ async function loadGraph() {
         elements: [...nodes, ...edges],
         style: [
             { selector: "node", style: { label: "data(label)", "background-color": "#55d98b", color: "#f2f0e8", "font-size": 10 } },
-            { selector: "edge", style: { label: "data(label)", width: 2, "line-color": "#67d5d8", "target-arrow-color": "#67d5d8", "target-arrow-shape": "triangle", color: "#a6a394", "font-size": 8 } },
+            { selector: "edge", style: { label: "data(label)", width: 3, "line-color": "#67d5d8", "target-arrow-color": "#67d5d8", "target-arrow-shape": "triangle", color: "#a6a394", "font-size": 9, "curve-style": "bezier" } },
+            { selector: "edge:selected", style: { width: 5, "line-color": "#f6c23e", "target-arrow-color": "#f6c23e" } },
         ],
         layout: { name: "cose", animate: false },
     });
+
+    state.graph.on("tap", "edge", async (evt) => {
+        const edge = evt.target;
+        const relId = edge.id();
+        await showRelationshipExplain(relId);
+    });
+
+    const closeBtn = $("#close-explain");
+    if (closeBtn) {
+        closeBtn.onclick = () => {
+            const drawer = $("#explain-drawer");
+            const wrapper = $("#graph-wrapper");
+            if (drawer) drawer.style.display = "none";
+            if (wrapper) wrapper.classList.add("single-pane");
+        };
+    }
+}
+
+async function showRelationshipExplain(relId) {
+    try {
+        const res = await api(`/relationships/${encodeURIComponent(relId)}/explain`);
+        const data = res.data;
+        const drawer = $("#explain-drawer");
+        const wrapper = $("#graph-wrapper");
+        const content = $("#explain-content");
+
+        if (!drawer || !content) return;
+
+        wrapper.classList.remove("single-pane");
+        drawer.style.display = "flex";
+        content.replaceChildren();
+
+        // Title and relation
+        const header = document.createElement("div");
+        header.innerHTML = `<strong>${data.relationship}</strong><br><small style="color:var(--muted)">${data.source_entity} → ${data.target_entity}</small>`;
+        content.appendChild(header);
+
+        // One-line human-readable reason
+        const reasonBox = document.createElement("div");
+        const confClass = (data.computed_confidence || "low").toLowerCase();
+        reasonBox.className = `explain-reason reason-${confClass.includes("high") ? "high" : confClass.includes("medium") ? "medium" : confClass.includes("conflict") ? "conflict" : "low"}`;
+        reasonBox.textContent = data.reason;
+        content.appendChild(reasonBox);
+
+        // Contradictions alert
+        if (data.contradictions && data.contradictions.length > 0) {
+            const conflictAlert = document.createElement("div");
+            conflictAlert.className = "explain-reason reason-conflict";
+            conflictAlert.innerHTML = `<strong>⚠️ ${data.contradictions.length} Contradiction(s) Detected</strong>`;
+            data.contradictions.forEach((c) => {
+                const item = document.createElement("div");
+                item.style.marginTop = "6px";
+                item.innerHTML = `<small><b>${c.attribute}</b>: "${c.claim_a.value}" (${c.claim_a.source}) vs "${c.claim_b.value}" (${c.claim_b.source})</small>`;
+                conflictAlert.appendChild(item);
+            });
+            content.appendChild(conflictAlert);
+        }
+
+        // Evidence chain section
+        const chainHeader = document.createElement("h4");
+        chainHeader.style.margin = "8px 0 4px 0";
+        chainHeader.textContent = `Contributing Evidence (${data.evidence_count})`;
+        content.appendChild(chainHeader);
+
+        data.evidence_chain.forEach((ev) => {
+            const card = document.createElement("article");
+            card.className = "explain-card";
+
+            const top = document.createElement("div");
+            top.style.display = "flex";
+            top.style.justifyContent = "space-between";
+            top.style.alignItems = "center";
+            top.innerHTML = `<strong>${ev.source}</strong> <span class="status active">${ev.confidence}</span>`;
+
+            const meta = document.createElement("small");
+            meta.style.color = "var(--muted)";
+            meta.textContent = `${ev.collector} | ${ev.observed_at}`;
+
+            const snippet = document.createElement("pre");
+            snippet.style.margin = "4px 0 0 0";
+            snippet.style.padding = "6px";
+            snippet.style.background = "#070806";
+            snippet.style.fontSize = "0.75rem";
+            snippet.style.maxHeight = "120px";
+            snippet.style.overflow = "auto";
+            snippet.textContent = ev.summary_snippet || JSON.stringify(ev.raw_result, null, 2);
+
+            card.append(top, meta, snippet);
+            content.appendChild(card);
+        });
+    } catch (err) {
+        showToast(`Failed to explain relationship: ${err.message}`);
+    }
 }
 
 async function loadCases() {

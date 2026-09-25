@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 import uvicorn
 
@@ -15,7 +15,8 @@ from api.osint import search_username as v1_search_username
 from api.platform import router as platform_router
 from api.schemas import DomainRequest, EmailRequest, IPRequest, UsernameRequest
 from core.config import BASE_DIR, settings
-from database.repositories import bootstrap
+from core.rate_limit import limiter
+from database.repositories import bootstrap, has_api_keys, verify_api_key
 
 
 def create_app() -> FastAPI:
@@ -25,13 +26,53 @@ def create_app() -> FastAPI:
         version=settings.version,
     )
 
+    cors_origins = list(settings.cors_origins)
+    allow_credentials = "*" not in cors_origins
+
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=list(settings.cors_origins),
-        allow_credentials=True,
+        allow_origins=cors_origins,
+        allow_credentials=allow_credentials,
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    @app.middleware("http")
+    async def security_and_rate_limit_middleware(request: Request, call_next):
+        path = request.url.path
+
+        # 1. Rate limiting on all /api/v1/* routes
+        if path.startswith("/api/v1"):
+            forwarded = request.headers.get("x-forwarded-for")
+            if forwarded:
+                client_ip = forwarded.split(",")[0].strip()
+            elif request.client and request.client.host:
+                client_ip = request.client.host
+            else:
+                client_ip = "127.0.0.1"
+
+            if not limiter.allow(client_ip):
+                return JSONResponse(
+                    status_code=429,
+                    content={"detail": "Rate limit exceeded. Try again later."},
+                    headers={"Retry-After": str(limiter.window_seconds)},
+                )
+
+        # 2. API key auth on /api/v1/* write/scan routes
+        if path.startswith("/api/v1") and request.method in ("POST", "PATCH", "PUT", "DELETE"):
+            # Allow key bootstrap when no keys exist yet
+            if path == "/api/v1/keys" and not has_api_keys():
+                return await call_next(request)
+
+            if has_api_keys():
+                api_key = request.headers.get("x-api-key")
+                if not api_key or not verify_api_key(api_key):
+                    return JSONResponse(
+                        status_code=401,
+                        content={"detail": "Valid X-API-Key header required"},
+                    )
+
+        return await call_next(request)
 
     bootstrap()
 

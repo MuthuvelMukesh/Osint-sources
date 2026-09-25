@@ -404,9 +404,80 @@ th {
     border-color: rgba(238, 107, 97, 0.4);
 }
 
+.graph-container {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 420px);
+    gap: 14px;
+    height: 640px;
+}
+
+.graph-container.single-pane {
+    grid-template-columns: 1fr;
+}
+
 #graph-canvas {
-    height: 620px;
+    height: 100%;
+    min-height: 500px;
     background: #10120f;
+}
+
+.explain-drawer {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--panel);
+    padding: 16px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    box-shadow: 0 12px 40px var(--shadow);
+}
+
+.explain-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.explain-card {
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 10px;
+    background: #0d0f0c;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.explain-reason {
+    padding: 10px 12px;
+    border-radius: 6px;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.reason-high {
+    background: rgba(85, 217, 139, 0.15);
+    color: #55d98b;
+    border: 1px solid rgba(85, 217, 139, 0.4);
+}
+
+.reason-medium {
+    background: rgba(103, 213, 216, 0.15);
+    color: #67d5d8;
+    border: 1px solid rgba(103, 213, 216, 0.4);
+}
+
+.reason-low {
+    background: rgba(246, 194, 62, 0.15);
+    color: #f6c23e;
+    border: 1px solid rgba(246, 194, 62, 0.4);
+}
+
+.reason-conflict {
+    background: rgba(238, 107, 97, 0.15);
+    color: #ee6b61;
+    border: 1px solid rgba(238, 107, 97, 0.4);
 }
 
 dialog {

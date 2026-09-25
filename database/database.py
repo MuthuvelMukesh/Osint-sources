@@ -102,6 +102,25 @@ CREATE TABLE IF NOT EXISTS source_health (
     rate_limit_status TEXT,
     updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS api_keys (
+    id TEXT PRIMARY KEY,
+    key_hash TEXT NOT NULL UNIQUE,
+    label TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    revoked INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS investigation_entities (
+    investigation_id TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    added_at TEXT NOT NULL,
+    PRIMARY KEY (investigation_id, entity_id)
+);
+CREATE TABLE IF NOT EXISTS investigation_evidence (
+    investigation_id TEXT NOT NULL,
+    evidence_id TEXT NOT NULL,
+    added_at TEXT NOT NULL,
+    PRIMARY KEY (investigation_id, evidence_id)
+);
 """
 
 

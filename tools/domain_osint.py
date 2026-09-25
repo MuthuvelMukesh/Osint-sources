@@ -81,6 +81,31 @@ class DomainOSINT:
         self.results["subdomains"] = found_subdomains
         return found_subdomains
 
+    def get_passive_subdomains(self) -> List[str]:
+        """Fetch passive subdomains from certificate transparency logs (crt.sh)"""
+        try:
+            url = f"https://crt.sh/?q=%25.{self.domain}&output=json"
+            user_agent = self.config.get('settings', {}).get('user_agent', 'OSINT-Platform')
+            resp = requests.get(url, timeout=10, headers={'User-Agent': user_agent})
+            if resp.status_code == 200:
+                data = resp.json()
+                subs = set()
+                if isinstance(data, list):
+                    for item in data:
+                        name_val = item.get("name_value", "")
+                        for name in name_val.split("\n"):
+                            clean = name.strip().lower().lstrip("*.")
+                            if clean and (clean == self.domain or clean.endswith(f".{self.domain}")):
+                                subs.add(clean)
+                self.results["subdomains"] = sorted(list(subs))
+                self.results["mode"] = "PASSIVE"
+                return self.results["subdomains"]
+        except Exception as e:
+            print(f"{Fore.YELLOW}Warning: crt.sh passive lookup failed - {e}")
+        self.results["subdomains"] = []
+        self.results["mode"] = "PASSIVE"
+        return []
+
     def detect_web_technologies(self) -> List[str]:
         """Detect web technologies and frameworks"""
         technologies = []

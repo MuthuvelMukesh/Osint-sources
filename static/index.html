@@ -154,9 +154,19 @@
                 <div class="panel-head">
                     <div>
                         <h1>Relationship Graph</h1>
+                        <p>Click any graph edge to explain the evidence chain, contributing sources, and confidence reasoning.</p>
                     </div>
                 </div>
-                <div id="graph-canvas"></div>
+                <div class="graph-container single-pane" id="graph-wrapper">
+                    <div id="graph-canvas"></div>
+                    <aside class="explain-drawer" id="explain-drawer" style="display:none;">
+                        <div class="panel-head compact">
+                            <h3>Evidence Chain</h3>
+                            <button type="button" class="icon-button" id="close-explain" aria-label="Close explain panel">✕</button>
+                        </div>
+                        <div id="explain-content" class="explain-body"></div>
+                    </aside>
+                </div>
             </section>
 
             <section class="view" id="view-events">

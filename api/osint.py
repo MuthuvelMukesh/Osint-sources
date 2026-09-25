@@ -1,16 +1,21 @@
-from __future__ import annotations
-
-from fastapi import APIRouter, HTTPException, UploadFile, File
+import asyncio
 import hashlib
 import os
 import tempfile
+from fastapi import APIRouter, HTTPException, UploadFile, File
 
 from core.config import load_legacy_config, settings
 from core.exceptions import ActiveReconDisabled, ValidationError
 from core.security import normalize_domain, normalize_email, normalize_ip, normalize_username, validate_public_url
+from correlation.confidence import confidence_from_sources
 from correlation.entity_resolver import entities_from_scan
 from correlation.relationship_engine import relate_entities
 from database import repositories
+from integrations.crtsh import lookup_crtsh
+from integrations.feodotracker import lookup_feodotracker
+from integrations.malwarebazaar import lookup_malwarebazaar
+from integrations.threatfox import lookup_threatfox
+from integrations.urlhaus import lookup_urlhaus
 from tools.domain_osint import DomainOSINT
 from tools.email_osint import EmailOSINT
 from tools.ip_osint import IPOSINT
@@ -70,8 +75,13 @@ async def scan_domain(request: DomainRequest) -> dict:
         osint.get_dns_records()
         if request.active:
             osint.enumerate_subdomains()
+            osint.results["mode"] = "ACTIVE"
         else:
-            osint.results["subdomains"] = []
+            crt_res = await lookup_crtsh(domain)
+            if crt_res.status == "success":
+                osint.results["subdomains"] = crt_res.data.get("subdomains", [])
+            else:
+                osint.results["subdomains"] = []
             osint.results["mode"] = "PASSIVE"
         osint.detect_web_technologies()
         evidence = _store_scan("domain", domain, "DomainOSINT", osint.results, "MEDIUM")
@@ -143,22 +153,58 @@ async def scan_social(request: UsernameRequest) -> dict:
 
 @router.post("/threat")
 async def threat_lookup(request: IndicatorRequest) -> dict:
-    try:
-        indicator = normalize_domain(request.value)
-    except ValidationError:
-        indicator = request.value.strip()
+    indicator = request.value.strip()
+
+    # Query all keyless collectors concurrently
+    collector_results = await asyncio.gather(
+        lookup_urlhaus(indicator),
+        lookup_threatfox(indicator),
+        lookup_malwarebazaar(indicator),
+        lookup_feodotracker(indicator),
+        return_exceptions=True,
+    )
+
+    sources = []
+    errors = []
+    matching_sources_count = 0
+
+    for item in collector_results:
+        if isinstance(item, Exception):
+            errors.append({"error": str(item)})
+            continue
+        source_entry = {
+            "name": item.provider,
+            "status": item.status,
+            "match_count": item.data.get("match_count", 0),
+            "matches": item.data.get("matches", []),
+            "observed_at": item.observed_at,
+        }
+        if item.error:
+            source_entry["error"] = item.error
+            errors.append({"provider": item.provider, "error": item.error})
+
+        if item.status == "success" and item.data.get("match_count", 0) > 0:
+            matching_sources_count += 1
+
+        sources.append(source_entry)
+
+    if matching_sources_count > 0:
+        confidence = confidence_from_sources(matching_sources_count)
+        overall = f"THREAT_DETECTED_{confidence}"
+    else:
+        confidence = "UNVERIFIED"
+        overall = "NO_MATCHES_FOUND"
+
     result = {
         "indicator": indicator,
-        "sources": [
-            {"name": "URLhaus", "status": "configured", "matches": None},
-            {"name": "ThreatFox", "status": "configured", "matches": None},
-            {"name": "Feodo Tracker", "status": "configured", "matches": None},
-        ],
-        "overall": "COMMUNITY INTELLIGENCE SOURCES CONFIGURED",
-        "note": "Live threat feed lookups are staged as optional/free integrations; no threat score is fabricated.",
+        "overall": overall,
+        "confidence": confidence,
+        "matching_sources_count": matching_sources_count,
+        "sources": sources,
     }
-    evidence = _store_scan("threat_indicator", indicator, "ThreatIntel", result, "UNVERIFIED")
-    return envelope(result, [evidence])
+
+    evidence = _store_scan("threat_indicator", indicator, "ThreatIntel", result, confidence)
+    return envelope(result, [evidence], errors=errors)
 
 
 @router.post("/url")

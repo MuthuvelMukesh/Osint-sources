@@ -22,7 +22,7 @@ class Settings:
     user_agent: str = os.getenv("OSINT_USER_AGENT", "OSINT-Intelligence-Platform/2.0")
     cors_origins: tuple[str, ...] = tuple(
         origin.strip()
-        for origin in os.getenv("OSINT_CORS_ORIGINS", "*").split(",")
+        for origin in os.getenv("OSINT_CORS_ORIGINS", "http://localhost:8000,http://127.0.0.1:8000").split(",")
         if origin.strip()
     )
 

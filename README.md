@@ -44,28 +44,30 @@ tests/                 Unit and API tests
 | ip-api.com | IP | Yes, limited | No | No | Active |
 | Leaflet | Map UI | Open source | No | Browser/CDN | Active |
 | Cytoscape.js | Graph UI | Open source | No | Browser/CDN | Active |
-| crt.sh | Domain | Public data | No | No | Planned |
-| Wayback Machine | Archive | Public data | No | No | Planned |
+| crt.sh | Domain | Public data | No | No | Active |
+| Wayback Machine | Archive | Public data | No | No | Active |
 | Common Crawl | Archive | Public data | No | No | Planned |
-| URLhaus | Threat intel | Community feed | No | No | Planned |
-| ThreatFox | Threat intel | Community feed | No | No | Planned |
-| MalwareBazaar | Threat intel | Community feed | No | No | Planned |
-| Feodo Tracker | Threat intel | Community feed | No | No | Planned |
-| USGS Earthquake Feed | Events | Public data | No | No | Planned |
-| GDELT | News | Public data | No | No | Planned |
-| ReliefWeb | Events | Free API | No | No | Planned |
+| URLhaus | Threat intel | Community feed | No | No | Active |
+| ThreatFox | Threat intel | Community feed | No | No | Active |
+| MalwareBazaar | Threat intel | Community feed | No | No | Active |
+| Feodo Tracker | Threat intel | Community feed | No | No | Active |
+| USGS Earthquake Feed | Events | Public data | No | No | Active |
+| GDELT | News | Public data | No | No | Active |
+| ReliefWeb | Events | Free API | No | No | Active |
 | Sherlock | Username | Open source | No | Optional | Optional |
 | Maigret | Username | Open source | No | Optional | Optional |
 | Holehe | Email | Open source | No | Optional | Optional |
-| AlienVault OTX | Threat intel | Free API | Yes | No | Optional |
-| Shodan | IP | Freemium optional | Yes | No | Optional |
-| VirusTotal | Threat intel | Freemium optional | Yes | No | Optional |
-| AbuseIPDB | Threat intel | Freemium optional | Yes | No | Optional |
+| AlienVault OTX | Threat intel | Free API | Yes | No | Unsupported (No Free Tier) |
+| Shodan | IP | Paid/Freemium | Yes | No | Unsupported (No Free Tier) |
+| VirusTotal | Threat intel | Paid/Freemium | Yes | No | Unsupported (No Free Tier) |
+| AbuseIPDB | Threat intel | Paid/Freemium | Yes | No | Unsupported (No Free Tier) |
 
 ## API Endpoints
 
 - `GET /health`
 - `GET /api/health`
+- `POST /api/v1/keys`
+- `GET /api/v1/keys`
 - `POST /api/v1/email`
 - `POST /api/v1/domain`
 - `POST /api/v1/ip`
@@ -76,16 +78,26 @@ tests/                 Unit and API tests
 - `POST /api/v1/file`
 - `POST /api/v1/threat`
 - `POST /api/v1/dorks`
+- `POST /api/v1/wayback`
+- `POST /api/v1/gdelt`
+- `POST /api/v1/events/refresh`
 - `GET /api/v1/news`
 - `GET /api/v1/events`
 - `GET /api/v1/events/correlated`
 - `GET /api/v1/entities`
 - `POST /api/v1/entities`
 - `GET /api/v1/graph`
+- `GET /api/v1/relationships/{id}/explain`
 - `GET /api/v1/timeline`
 - `GET /api/v1/evidence`
+- `POST /api/v1/batch`
+- `GET /api/v1/batch/{job_id}`
 - `GET /api/v1/investigations`
 - `POST /api/v1/investigations`
+- `GET /api/v1/investigations/{id}/export`
+- `GET /api/v1/investigations/{id}/diff`
+- `GET /api/v1/investigations/{id}/stream`
+- `POST /api/v1/investigations/{id}/summarize`
 - `POST /api/v1/reports`
 - `GET /api/v1/sources`
 - `PATCH /api/v1/sources/{name}`
@@ -154,8 +166,13 @@ Tests avoid live third-party dependencies and cover validation, confidence, sour
 
 ## Roadmap
 
-- Add live passive crt.sh, RDAP, Wayback, Common Crawl, URLhaus, ThreatFox, MalwareBazaar, Feodo, USGS, GDELT, and ReliefWeb collectors with mocks and rate-limit handling.
-- Add safe subprocess wrappers for Sherlock, Maigret, WhatsMyName, Holehe, Amass, Subfinder, theHarvester, and PhoneInfoga when installed locally.
-- Add WebSocket or Server-Sent Events for live dashboard streaming.
-- Add full PDF rendering and richer investigation report templates.
-- Add Ollama-backed evidence-grounded analyst summaries with source citations.
+- [x] Live passive crt.sh, Wayback, URLhaus, ThreatFox, MalwareBazaar, Feodo Tracker, USGS, GDELT, and ReliefWeb keyless collectors.
+- [x] Server-Sent Events (SSE) live streaming for investigations (`GET /api/v1/investigations/{id}/stream`).
+- [x] Evidence-graph explainability (`GET /api/v1/relationships/{id}/explain`) with interactive Cytoscape side drawer.
+- [x] Weakest-link confidence propagation and contradiction detection across evidence records.
+- [x] Standalone installable Python Client SDK (`sdk/`).
+- [x] Defensible evidence export with canonical SHA-256 hash manifest and chain-of-custody metadata.
+- [x] Ollama-backed evidence-grounded analyst case summaries with strict inline citations.
+- [ ] Safe subprocess wrappers for Sherlock, Maigret, WhatsMyName, Holehe, Amass, Subfinder, theHarvester, and PhoneInfoga when installed locally.
+- [ ] Additional passive feeds: RDAP, Common Crawl.
+- [ ] Full PDF rendering and richer investigation report templates.
